@@ -43,6 +43,7 @@ module "debian" {
 | `cdrom_interface` | string | `"ide3"` | `sata0` if the guest can't see an IDE CD |
 | `boot_order` | list(string) | `["ide3","scsi0"]` | flip to `["scsi0"]` after install |
 | `bridge` / `vlan_id` / `nic_model` / `mac_address` | | `vmbr0` / `null` / `virtio` / `null` | |
+| `serial_console` | bool | `false` | serial device + `vga serial0` (boot logs, Talos) |
 | `agent_enabled` | bool | `false` | only once the guest runs the agent |
 | `agent_timeout` | string | `"2m"` | |
 

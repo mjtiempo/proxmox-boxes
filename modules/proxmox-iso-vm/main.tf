@@ -75,7 +75,14 @@ resource "proxmox_virtual_environment_vm" "this" {
     }
   }
 
+  dynamic "serial_device" {
+    for_each = var.serial_console ? [1] : []
+    content {
+      device = "socket"
+    }
+  }
+
   vga {
-    type = "std"
+    type = var.serial_console ? "serial0" : "std"
   }
 }

@@ -34,3 +34,11 @@ override.tf.json
 .idea/
 *.swp
 *~
+
+# ---- talos / cluster material (contains cluster secrets) -----------------
+_out/
+talosconfig
+kubeconfig
+*.kubeconfig
+controlplane.yaml
+worker.yaml

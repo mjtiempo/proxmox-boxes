@@ -162,6 +162,12 @@ variable "agent_enabled" {
   default     = false
 }
 
+variable "serial_console" {
+  description = "Attach a serial device and point VGA at it (console becomes a serial terminal; needed to read boot logs from xterm/QEMU consoles, e.g. Talos)."
+  type        = bool
+  default     = false
+}
+
 variable "agent_timeout" {
   type    = string
   default = "2m"
