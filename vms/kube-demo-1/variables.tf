@@ -63,3 +63,46 @@ variable "bridge" {
   type    = string
   default = "vmbr0"
 }
+
+# --- bootstrap (talosctl, run by terraform_data.talos_bootstrap) ---
+
+variable "run_bootstrap" {
+  description = "Configure the nodes and bootstrap the cluster after the VMs boot. Set false to create bare VMs and drive talosctl yourself."
+  type        = bool
+  default     = true
+}
+
+variable "cluster_name" {
+  type    = string
+  default = "kube-demo-1"
+}
+
+variable "talos_install_disk" {
+  description = "Disk Talos installs itself onto (the module's scsi0)."
+  type        = string
+  default     = "/dev/sda"
+}
+
+variable "install_cni" {
+  description = "Install flannel after bootstrap. Talos ships no CNI; without one nodes stay NotReady."
+  type        = bool
+  default     = true
+}
+
+variable "bootstrap_timeout" {
+  description = "Seconds to wait for install/reboot and for nodes to become Ready."
+  type        = number
+  default     = 900
+}
+
+variable "controlplane_ip" {
+  description = "Skip MAC-based discovery by pinning the control plane IP (it is baked into the API cert SANs — a changing DHCP lease breaks TLS)."
+  type        = string
+  default     = ""
+}
+
+variable "worker_ip" {
+  description = "Pin the worker IP instead of discovering it by MAC."
+  type        = string
+  default     = ""
+}

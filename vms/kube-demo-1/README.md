@@ -1,97 +1,89 @@
-# kube-demo-1 — 2-node Talos cluster
-
-Terraform creates two VMs that boot the Talos ISO into **maintenance mode**:
-`talos-cp-1` (VMID 110) and `talos-worker-1` (VMID 111).
-
-Terraform stops there on purpose. Talos has no cloud-init, no SSH and no agent —
-the cluster is created by talking to the node API:
-
-```
-ISO boot → maintenance mode → talosctl apply-config → installs to /dev/sda,
-reboots → talosctl bootstrap (once, etcd) → kubeconfig → kubectl
-```
-
-## 1. Create the VMs
+# kube-demo-1 — 2-node Talos cluster (one apply)
 
 ```bash
 source ../.env
-terraform init
 terraform apply
 ```
 
-Both nodes install to `/dev/sda` (the empty `scsi0` disk, 40 GiB on `local-lvm`).
-The ISO stays attached; boot order is `ide3` then `scsi0`, so after install the
-disk boots normally and the CD is ignored.
+That is the whole thing: creates two VMs, boots the Talos ISO, installs Talos to
+disk, bootstraps etcd, writes a kubeconfig and installs a CNI.
 
-## 2. Find the node IPs
-
-The nodes take DHCP leases from 192.168.1.1. Either check the router's lease
-table (match the MACs from `terraform output mac_addresses`), or read the
-maintenance-mode banner directly:
-
-```bash
-ssh proxmox-balay 'qm terminal 110'   # ctrl-O to exit; banner shows the IP
-ssh proxmox-balay 'qm terminal 111'
+```
+module.talos["cp-1"]        talos-cp-1     VMID 110   192.168.1.129
+module.talos["worker-1"]    talos-worker-1 VMID 111   192.168.1.128
+terraform_data.talos_bootstrap -> scripts/talos-bootstrap.sh
 ```
 
 ```bash
-export CP=192.168.1.x WORKER=192.168.1.y
+export KUBECONFIG=$PWD/_out/kubeconfig TALOSCONFIG=$PWD/_out/talosconfig
+kubectl get nodes -o wide
+talosctl -n 192.168.1.129 get members
 ```
 
-## 3. Generate machine configs (local, contains secrets)
+## What Terraform does, and what the script does
+
+Terraform owns the hardware only: it does not talk to the guest. Talos has no
+cloud-init, no SSH and no agent, so `scripts/talos-bootstrap.sh` runs as a
+`local-exec` provisioner after the VMs boot:
+
+1. **find the nodes** — DHCP, so it resolves the IPs from the MAC addresses the
+   VMs were created with (ping sweep + `ip neigh`).
+2. **generate machine configs once** — `talosctl gen config kube-demo-1
+   https://<cp-ip>:6443 --install-disk /dev/sda` into `_out/`. These files *are*
+   the cluster identity; they are gitignored and never regenerated silently.
+3. **apply-config** to both nodes (`--insecure`, maintenance mode) → each node
+   installs Talos to `/dev/sda` and reboots.
+4. **wait** for the authenticated API to answer.
+5. **bootstrap** etcd on the control plane (once).
+6. **write kubeconfig**, wait for the Kubernetes API.
+7. **install flannel** unless a CNI is already present, then wait for `Ready`.
+
+Every step is idempotent: re-running `terraform apply`, or the script by hand,
+skips what is already done and just reports status. Force a re-run by changing a
+VMID (the provisioner's `triggers_replace`) or `tfu taint terraform_data.talos_bootstrap`.
+
+Run it manually (useful when debugging):
 
 ```bash
-talosctl gen config kube-demo-1 https://$CP:6443 --output-dir _out
+CP_MAC=BC:24:11:B6:F3:78 WORKER_MAC=BC:24:11:43:77:15 \
+  CLUSTER_NAME=kube-demo-1 OUT_DIR=$PWD/_out INSTALL_CNI=true \
+  ./scripts/talos-bootstrap.sh
 ```
 
-`_out/` holds `controlplane.yaml`, `worker.yaml`, `talosconfig` — gitignored,
-never commit it. Regenerating creates a **new cluster identity**: existing
-machines must be wiped (`talosctl reset`) to rejoin.
+Knobs in `terraform.tfvars` / variables: `run_bootstrap = false` (hardware only),
+`install_cni = false`, `cluster_name`, `talos_install_disk`,
+`bootstrap_timeout`, and `controlplane_ip` / `worker_ip` to skip MAC discovery.
 
-## 4. Apply and bootstrap
+## Two decisions that make it work unattended
 
-```bash
-talosctl apply-config --insecure -n $CP     -f _out/controlplane.yaml
-talosctl apply-config --insecure -n $WORKER -f _out/worker.yaml
+- **Boot order `scsi0;ide3`** (disk first, ISO second). The empty disk falls
+  through to the ISO → maintenance mode; after the install, the disk boots on
+  its own. No second apply to "eject" the installer.
+- **`virtio-scsi-pci`, not `-single`**, plus `disk_iothread = false` — Talos
+  bootstrap hangs on `virtio-scsi-single`, and iothread requires it.
+- `bios = "seabios"`: on this PVE build OVMF/q35 does not enumerate the IDE CD,
+  and here the CD is the boot device. `serial_console = true` puts Talos logs and
+  the maintenance banner on `ttyS0`.
 
-export TALOSCONFIG=_out/talosconfig
-talosctl config endpoints $CP
-talosctl bootstrap -n $CP          # exactly once, on the control plane
-talosctl kubeconfig -e $CP
-kubectl get nodes -w               # waits for etcd + kubelet
-```
+## Caveats
 
-Confirm the install target before applying if the disk layout differs:
-
-```bash
-talosctl get disks --insecure -n $CP     # expect /dev/sda
-```
-
-## 5. CNI — nodes stay `NotReady` until you add one
-
-Talos ships no CNI. Minimal:
-
-```bash
-helm repo add cilium https://helm.cilium.io && helm repo update
-helm install cilium cilium/cilium --namespace kube-system \
-  --set ipam.mode=kubernetes --set kubeProxyReplacement=true
-```
-
-## Why these settings (hard-won on this box)
-
-| Setting | Value | Reason |
-|---|---|---|
-| `scsi_hardware` | `virtio-scsi-pci` | `virtio-scsi-single` **hangs Talos bootstrap** (Sidero docs) |
-| `disk_iothread` | `false` | iothread is only valid with `virtio-scsi-single` |
-| `bios` | `seabios` | OVMF/q35 doesn't enumerate the IDE CD on this PVE build — and the CD is the boot device here |
-| `serial_console` | `true` | Talos logs and the maintenance banner are on `ttyS0` |
-| `agent_enabled` | `false` | stock metal ISO has no qemu-guest-agent (build one via Image Factory if you want clean PVE shutdowns) |
-| `cpu_type` | `host` (module default) | Talos needs x86-64-v2 |
-| memory | 3 GiB each | Talos floor is 2 GiB; 4 GiB recommended for control planes — raise it if the host has headroom |
+- **The DHCP lease must not change.** The control plane IP is baked into the API
+  certificate SANs when the configs are generated; a new lease breaks TLS. For
+  anything longer-lived than a demo, add a DHCP reservation, or regenerate
+  (`talosctl gen config` again + `talosctl reset` both nodes → new cluster).
+- **`_out/` holds cluster secrets** (`talosconfig`, `controlplane.yaml`,
+  `worker.yaml`, kubeconfig). It is gitignored; do not copy it into the repo.
+- **flannel** is the cheapest CNI to install with plain `kubectl`. Cilium is the
+  better default if you want kube-proxy replacement or network policy:
+  `helm install cilium cilium/cilium --set kubeProxyReplacement=true ...` with
+  `install_cni = false`.
+- Node hostnames (`talos-nw2-54a`, `talos-zbb-5lo`) are Talos-generated. Set
+  `machine.network.hostname` via a config patch if you want stable names.
 
 ## Teardown
 
 ```bash
-talosctl -n $CP reset --graceful=false --reboot   # optional: leave etcd cleanly
-terraform destroy
+talosctl -n 192.168.1.129 reset --graceful=false --reboot   # optional: leave etcd
+terraform destroy                                            # VMs + disks
+rm -rf _out                                                  # cluster secrets
 ```

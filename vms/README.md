@@ -131,6 +131,29 @@ source ../.env
 terraform init && terraform plan && terraform apply
 ```
 
+## Post-install automation
+
+When a VM needs more than hardware, add a script and call it from a
+`terraform_data` resource so `terraform apply` is the whole workflow:
+
+```hcl
+resource "terraform_data" "bootstrap" {
+  count            = var.run_bootstrap ? 1 : 0
+  triggers_replace = { for k, m in module.vm : k => m.vm_id }
+
+  provisioner "local-exec" {
+    command = "bash ${path.module}/scripts/bootstrap.sh"
+    environment = { OUT_DIR = "${path.module}/_out" /* ... */ }
+  }
+  depends_on = [module.vm]
+}
+```
+
+Two rules that keep this sane: the script must be **idempotent** (re-running
+`apply` is normal), and anything secret it produces goes in a gitignored `_out/`.
+`vms/kube-demo-1/` is the reference implementation (Talos: config, bootstrap,
+kubeconfig, CNI).
+
 ## Conventions
 
 - **VMIDs are unique per directory.** `terraform state list` in one directory
