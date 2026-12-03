@@ -1,0 +1,36 @@
+# ---- secrets / sensitive data -------------------------------------------
+# never commit credentials, keys, or anything holding a token
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.jks
+secrets.*
+*.secret
+
+# per-deployment values (may hold passwords/keys) and rendered state
+terraform.tfvars
+terraform.tfvars.json
+*.auto.tfvars
+*.auto.tfvars.json
+
+# ---- terraform working data ---------------------------------------------
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+override.tf
+override.tf.json
+# NOTE: .terraform.lock.hcl is intentionally NOT ignored — commit it in every
+# vms/<name>/ root so provider versions are pinned.
+
+# ---- editors / OS --------------------------------------------------------
+.DS_Store
+.idea/
+*.swp
+*~
