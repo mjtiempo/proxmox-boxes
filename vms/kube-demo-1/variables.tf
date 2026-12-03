@@ -90,7 +90,7 @@ variable "run_bootstrap" {
 }
 
 variable "install_cni" {
-  description = "Install flannel; without a CNI the nodes stay NotReady."
+  description = "Install a CNI from a manifest. Keep false: Talos 1.14 ships flannel built in."
   type        = bool
-  default     = true
+  default     = false
 }

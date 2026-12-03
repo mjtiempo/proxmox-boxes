@@ -51,7 +51,7 @@ the install the disk boots itself — no second apply to eject the media.
 | `network_gateway` | string | `192.168.1.1` | |
 | `bridge` / `vlan_id` | | `vmbr0` / `null` | |
 | `talos_install_disk` | string | `/dev/sda` | |
-| `install_cni` / `install_cni_url` | bool/string | `true` / flannel | |
+| `install_cni` / `install_cni_url` | bool/string | `false` / flannel manifest | see note 5 |
 | `run_bootstrap` | bool | `true` | false = hardware only |
 | `bootstrap_timeout` | number | `900` | per wait phase |
 | `output_dir` | string | `<root>/_out` | holds cluster secrets |
@@ -79,6 +79,12 @@ At least one node must be `controlplane`; VMIDs must be unique (validated).
 4. Config patches applied with `apply-config --config-patch` fail on
    multi-document configs, so per-node patches are applied at *generation* time
    (`gen config --config-patch @file`), never at apply time.
+
+5. **Talos 1.14 already ships a CNI.** `KubeFlannelCNIConfig` in the machine
+   config makes Talos deploy flannel itself (`kube-system/kube-flannel`, owned by
+   `talos-bootstrap-manifests-inventory`). Installing the upstream flannel
+   manifest on top creates a second, conflicting DaemonSet that crash-loops.
+   That is why `install_cni` defaults to false; set it only for a different CNI.
 
 Preview of the private key handling: `secrets.yaml`, `talosconfig`, the machine
 configs and the kubeconfig all land in `output_dir` with mode 600. Keep it out

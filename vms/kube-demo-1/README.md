@@ -41,6 +41,9 @@ bootstrap, kubeconfig, flannel, and a wait for `Ready`.
 - Because of that, `kubectl get nodes` shows the DHCP lease as `INTERNAL-IP`.
   If you care, give the two derived MACs (`bc:24:11:00:00:6e` / `...:6f`, i.e.
   VMID 110/111 in hex) DHCP reservations on 192.168.1.1.
+- **No CNI is installed by this deployment**: Talos 1.14 deploys flannel itself
+  (`KubeFlannelCNIConfig`). `install_cni` stays false — adding the upstream
+  manifest creates a duplicate, crash-looping DaemonSet.
 - Boot order `scsi0;ide3`: the empty disk falls through to the ISO, and after
   install the disk boots itself.
 

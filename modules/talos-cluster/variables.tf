@@ -85,9 +85,15 @@ variable "run_bootstrap" {
 }
 
 variable "install_cni" {
-  description = "Install flannel after bootstrap. Talos ships no CNI; without one nodes stay NotReady."
+  description = <<-EOT
+    Install a CNI from install_cni_url after bootstrap. Leave false: Talos 1.14
+    ships flannel as its built-in CNI (KubeFlannelCNIConfig, owned by
+    talos-bootstrap-manifests-inventory). Installing the upstream flannel
+    manifest on top creates a second, conflicting DaemonSet.
+    Set true only for a different CNI (e.g. Cilium's manifest).
+  EOT
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "install_cni_url" {

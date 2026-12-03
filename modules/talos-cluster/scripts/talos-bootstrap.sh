@@ -27,7 +27,7 @@ NODES="${NODES:-}"
 GATEWAY="${GATEWAY:-192.168.1.1}"
 OUT_DIR="${OUT_DIR:-$(cd "$(dirname "$0")/.." && pwd)/_out}"
 INSTALL_DISK="${INSTALL_DISK:-/dev/sda}"
-INSTALL_CNI="${INSTALL_CNI:-true}"
+INSTALL_CNI="${INSTALL_CNI:-false}"
 INSTALL_CNI_URL="${INSTALL_CNI_URL:-https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml}"
 TIMEOUT_SEC="${TIMEOUT_SEC:-900}"
 
@@ -144,20 +144,19 @@ neigh_ip() { # mac — every plausible IPv4 seen for this MAC
 }
 
 port_open() { # ip port
-  timeout 3 bash -c "</dev/tcp/$1/$2" 2>/dev/null
+  timeout 2 bash -c "</dev/tcp/$1/$2" 2>/dev/null
 }
 
 discover() { # mac label — returns the node's temporary DHCP address
-  local mac="${1,,}" label=$2 deadline=$((SECONDS + 180)) ip tried=" "
+  local mac="${1,,}" label=$2 deadline=$((SECONDS + 180)) ip
   while (( SECONDS < deadline )); do
     sweep
-    # A stale neighbour entry from an earlier boot can point at an address the
-    # VM no longer holds, so only accept an address that actually serves the
-    # maintenance API.
+    # A stale neighbour entry may point at an address this boot does not hold,
+    # so the port check decides. Candidates are re-checked on every pass and
+    # never blacklisted: after a rebuild the node usually returns on the same
+    # DHCP lease, and an address that was down 5s ago is often up now.
     for ip in $(neigh_ip "$mac"); do
-      [[ $tried == *" $ip "* ]] && continue
       if port_open "$ip" 50000; then printf '%s' "$ip"; return 0; fi
-      tried="$tried$ip "
     done
     sleep 5
   done
