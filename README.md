@@ -11,7 +11,8 @@ Two halves:
 ```
 modules/
 ├── proxmox-iso-vm/          # VM that boots an ISO (installer, live OS, Talos)
-└── proxmox-cloudinit-vm/    # cloud image + cloud-init, no installer
+├── proxmox-cloudinit-vm/    # cloud image + cloud-init, no installer
+└── talos-cluster/           # Talos VMs + bootstrap script (kubectl-ready cluster)
 vms/
 ├── .env                     # PROXMOX_VE_API_TOKEN (gitignored)
 └── README.md                # layout + scaffold for a new VM
@@ -23,7 +24,7 @@ vms/
 |---|---|---|
 | Install an OS interactively (Debian netinst, Win11) | `proxmox-iso-vm` | you, in the console |
 | Fully automated Linux box, SSH access needed | `proxmox-cloudinit-vm` | cloud-init drive (user, keys, network, packages) |
-| Talos / K3s appliance | `proxmox-iso-vm` | `talosctl apply-config` over the API (no cloud-init) |
+| Talos / K3s appliance | `talos-cluster` (or `proxmox-iso-vm` if you drive talosctl yourself) | machine config over the Talos API, applied by the module's script |
 | Clone an existing template | neither (add a `clone` block) | whatever the template carries |
 
 Each module has its own README with the full input list:

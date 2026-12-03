@@ -9,20 +9,39 @@ variable "proxmox_node" {
   default = "proxmox"
 }
 
-variable "talos_iso_file_id" {
-  description = "Talos metal ISO already present in PVE."
-  type        = string
-  default     = "ProxmoxData:iso/talos-v1.14-metal-amd64.iso"
+variable "cluster_name" {
+  type    = string
+  default = "kube-demo-1"
 }
+
+variable "talos_iso_file_id" {
+  type    = string
+  default = "ProxmoxData:iso/talos-v1.14-metal-amd64.iso"
+}
+
+# --- network (static, no DHCP at runtime) ---
+
+variable "controlplane_ipv4" {
+  description = "Static address of the control plane — also the Kubernetes API endpoint baked into the cert SANs."
+  type        = string
+  default     = "192.168.1.240/24"
+}
+
+variable "worker_ipv4" {
+  type    = string
+  default = "192.168.1.241/24"
+}
+
+variable "network_gateway" {
+  type    = string
+  default = "192.168.1.1"
+}
+
+# --- sizing ---
 
 variable "controlplane_vmid" {
   type    = number
   default = 110
-}
-
-variable "worker_vmid" {
-  type    = number
-  default = 111
 }
 
 variable "controlplane_cores" {
@@ -31,9 +50,14 @@ variable "controlplane_cores" {
 }
 
 variable "controlplane_memory" {
-  description = "MiB. Talos wants >= 2048; 4096 recommended for control planes."
+  description = "MiB (Talos minimum is 2048)."
   type        = number
   default     = 3072
+}
+
+variable "worker_vmid" {
+  type    = number
+  default = 111
 }
 
 variable "worker_cores" {
@@ -48,15 +72,8 @@ variable "worker_memory" {
 }
 
 variable "disk_datastore" {
-  description = "Where Talos installs itself (INSTALL target, not a preinstalled image)."
-  type        = string
-  default     = "local-lvm"
-}
-
-variable "disk_size" {
-  description = "GiB. Talos uses this for EPHEMERAL (containers, images, etcd)."
-  type        = number
-  default     = 40
+  type    = string
+  default = "local-lvm"
 }
 
 variable "bridge" {
@@ -64,45 +81,16 @@ variable "bridge" {
   default = "vmbr0"
 }
 
-# --- bootstrap (talosctl, run by terraform_data.talos_bootstrap) ---
+# --- bootstrap ---
 
 variable "run_bootstrap" {
-  description = "Configure the nodes and bootstrap the cluster after the VMs boot. Set false to create bare VMs and drive talosctl yourself."
+  description = "Run talosctl config/apply/bootstrap after the VMs boot. false = hardware only."
   type        = bool
   default     = true
-}
-
-variable "cluster_name" {
-  type    = string
-  default = "kube-demo-1"
-}
-
-variable "talos_install_disk" {
-  description = "Disk Talos installs itself onto (the module's scsi0)."
-  type        = string
-  default     = "/dev/sda"
 }
 
 variable "install_cni" {
-  description = "Install flannel after bootstrap. Talos ships no CNI; without one nodes stay NotReady."
+  description = "Install flannel; without a CNI the nodes stay NotReady."
   type        = bool
   default     = true
-}
-
-variable "bootstrap_timeout" {
-  description = "Seconds to wait for install/reboot and for nodes to become Ready."
-  type        = number
-  default     = 900
-}
-
-variable "controlplane_ip" {
-  description = "Skip MAC-based discovery by pinning the control plane IP (it is baked into the API cert SANs — a changing DHCP lease breaks TLS)."
-  type        = string
-  default     = ""
-}
-
-variable "worker_ip" {
-  description = "Pin the worker IP instead of discovering it by MAC."
-  type        = string
-  default     = ""
 }
