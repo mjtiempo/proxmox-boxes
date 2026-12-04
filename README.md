@@ -18,6 +18,10 @@ vms/
 └── README.md                # layout + scaffold for a new VM
 ```
 
+Agent instructions live in [`AGENTS.md`](AGENTS.md); the recurring procedures are
+skills in [`.pi/skills/`](.pi/skills) (`proxmox-tf-vm`, `talos-proxmox-cluster`,
+`proxmox-host-ops`).
+
 ## Which module for which job
 
 | Goal | Use | Guest config arrives via |
